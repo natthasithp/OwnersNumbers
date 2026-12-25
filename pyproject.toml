@@ -1,0 +1,51 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ownersnumbers"
+version = "0.1.0"
+description = "Your AI wrote a figure. Is it in the data you gave it? Deterministic check of amounts, dates, weekdays and codes."
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Natthasith Pongpetch", email = "natthasithp@users.noreply.github.com" }]
+keywords = ["ai-agents", "llm", "hallucination", "guardrails", "numbers", "dates", "grounding", "thai"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Natural Language :: English",
+    "Natural Language :: Thai",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Software Development :: Quality Assurance",
+    "Topic :: Text Processing :: Linguistic",
+]
+dependencies = []
+
+[project.optional-dependencies]
+test = ["pytest>=8", "hypothesis>=6"]
+
+[project.scripts]
+ownersnumbers = "ownersnumbers.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/natthasithp/OwnersNumbers"
+Source = "https://github.com/natthasithp/OwnersNumbers"
+Changelog = "https://github.com/natthasithp/OwnersNumbers/blob/main/CHANGELOG.md"
+Issues = "https://github.com/natthasithp/OwnersNumbers/issues"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+ownersnumbers = ["locales/*.json"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

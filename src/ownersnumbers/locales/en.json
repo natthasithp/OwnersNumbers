@@ -1,0 +1,14 @@
+{
+  "months": ["Jan(?:uary|\\.)?", "Feb(?:ruary|\\.)?", "Mar(?:ch|\\.)?", "Apr(?:il|\\.)?", "May", "Jun(?:e|\\.)?", "Jul(?:y|\\.)?", "Aug(?:ust|\\.)?", "Sep(?:t(?:ember|\\.)?|\\.)?", "Oct(?:ober|\\.)?", "Nov(?:ember|\\.)?", "Dec(?:ember|\\.)?"],
+  "weekdays": ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"],
+  "weekdays_short": ["Mon", "Tues?", "Wed", "Thu(?:rs?)?", "Fri", "Sat", "Sun"],
+  "range_words": ["to", "and", "until", "through"],
+  "time_24h": ["o'clock"],
+  "scales": {"k|thousand": "1000", "lakhs?": "100000", "million|mn|(?-i:M)": "1000000", "crores?": "10000000", "billion|bn": "1000000000", "trillion|tn": "1000000000000"},
+  "currencies": {"\\$": "$", "€|EUR|euros?": "EUR", "£|GBP": "GBP", "¥": "¥", "JPY|yen": "JPY", "CNY|RMB|yuan": "CNY", "฿|THB|baht": "THB", "₩|KRW": "KRW", "₫|VND": "VND", "dollars?": "$", "US\\$|USD\\$?|\\$US|U\\.?S\\.? dollars?": "USD", "AUD|AU?\\$|Australian dollars?": "AUD", "CAD|CA?\\$|Canadian dollars?": "CAD", "SGD|SG?D?\\$|Singapore dollars?": "SGD", "HKD|HK\\$|Hong Kong dollars?": "HKD", "NZD|NZ\\$|New Zealand dollars?": "NZD", "CHF|(?:Swiss )?francs?": "CHF", "₹|INR|Rs\\.?|rupees?": "INR", "(?-i:SEK)": "SEK", "(?-i:NOK)": "NOK", "(?-i:DKK)": "DKK", "(?-i:PLN)": "PLN", "(?-i:CZK)": "CZK", "(?-i:HUF)": "HUF", "(?-i:TRY)": "TRY", "(?-i:ILS)": "ILS", "(?-i:ZAR)": "ZAR", "(?-i:BRL)": "BRL", "(?-i:MXN)": "MXN", "(?-i:MYR)": "MYR", "(?-i:IDR)": "IDR", "(?-i:PHP)": "PHP", "(?-i:TWD)": "TWD", "(?-i:AED)": "AED", "(?-i:SAR)": "SAR", "(?-i:LAK)": "LAK", "(?-i:MMK)": "MMK", "(?-i:KHR)": "KHR", "(?-i:USDT)": "USDT", "(?-i:USDC)": "USDC", "(?-i:BTC)": "BTC", "(?-i:ETH)": "ETH"},
+  "units": {"%|percent|per cent|pct": ["%", "1"], "kilograms?|kilos?|kgs?": ["g", "1000"], "grams?|g": ["g", "1"], "tonnes?|tons?|t": ["g", "1000000"], "millilitres?|milliliters?|ml": ["l", "0.001"], "litres?|liters?|l": ["l", "1"], "kilomet(?:re|er)s?|km": ["m", "1000"], "centimet(?:re|er)s?|cm": ["m", "0.01"], "millimet(?:re|er)s?|mm": ["m", "0.001"], "met(?:re|er)s?": ["m", "1"], "days?": ["day", "1"], "weeks?": ["week", "1"], "months?": ["month", "1"], "years?": ["year", "1"], "minutes?|mins?": ["minute", "1"], "hours?|hrs?|h": ["hour", "1"], "‰": ["%", "0.1"], "bps|basis points?": ["%", "0.01"], "cents?": ["$", "0.01"], "milligrams?|mg": ["g", "0.001"], "pounds?|lbs?": ["lb", "1"], "ounces?|oz": ["oz", "1"], "KB": ["byte", "1000"], "MB": ["byte", "1000000"], "GB": ["byte", "1000000000"], "TB": ["byte", "1000000000000"], "inch(?:es)?": ["inch", "1"], "feet|foot|ft": ["ft", "1"], "miles?": ["mile", "1"], "°\\s?C": ["°C", "1"], "°\\s?F": ["°F", "1"], "kWh": ["Wh", "1000"], "MWh": ["Wh", "1000000"], "kW": ["W", "1000"], "pieces?|pcs?": ["piece", "1"], "seconds?|secs?": ["second", "1"]},
+  "weekday_joiners": ["on"],
+  "month_joiners": ["of"],
+  "year_joiners": ["in"],
+  "time_24h_with_minutes": ["hrs?", "hours"]
+}
