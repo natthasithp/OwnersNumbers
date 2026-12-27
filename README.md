@@ -22,17 +22,23 @@ unsourced: 2 figures, 1 unsourced, 0 not checked
 
 `pip install ownersnumbers` · Python 3.10 or newer · MIT · English and Thai built in
 
+Built for a one-person company run with AI agents. It is shaped by how one owner really uses it every day; if you work
+the same way, it should fit you too.
+
 ## What it does not do
 
 - **It does not know whether the source is right**, or whether the figure is used for the right thing. "Total 500" passes when
   500 stands anywhere in the source, also as something else. Give it narrow sources: the order, not the whole mailbox.
-- **It does not read numbers written as words** ("five hundred", "ห้าร้อย"), a month alone ("in December"), a short weekday
-  without a date ("on Fri") or relative words ("tomorrow", "two weeks later"). A text made only of those passes.
+- **It does not read numbers written as words** ("five hundred", "ห้าร้อย"), a month alone ("in December"), a weekday
+  without a date ("on Friday") or relative words ("tomorrow", "two weeks later"). A text made only of those passes.
 - **It does not do sums.** A total your agent added up itself is unsourced until you hand in the total.
 - It does not convert time zones or currencies. A minus sign counts only right before the number: "(500)" and "500-" are 500.
 - **An amount without a unit matches the same number with any unit, and a unit it does not know counts as none**: "5 crates"
   matches "5 kg". Add your own to a locale. Names of keys in a dict are not read, only the values.
-- A weekday apart from its date ("on Tuesday we meet, 7 December") only has to be the weekday of some date in a source.
+- **A full weekday counts for the date after it** (within 25 characters: "Monday next week, 7 December"). After a date it often opens
+  the next sentence, so "7 December (Tuesday)" is not judged; a short one next to the date, "7 Dec (Tue)", is.
+- A range typed as "14-19/12/26" is read as the 19th and a bare 14 in the text; in a source it names both days.
+- The decimal sign is a point. `1.234,56` is not checked.
 
 ## Three answers, not two
 
@@ -51,16 +57,18 @@ A doubt is never a pass:
 | an empty source | its figures are `unsourced` |
 | `07/12/2026` against 7 December 2026 | `not_checked` until you set `date_order` |
 | the source says "7 December", the text "7 December 2026" | `not_checked` until you pass `today` |
-| `1.234,56` while the decimal sign is a point, `1 234`, `½`, `10²` | `not_checked`, unless the source has the same writing |
+| `1.234,56`, `1 234`, `½`, `10²` | `not_checked`, unless the source has the same writing |
 
 ## What it matches
 
 - **Amounts by value**: `5,400` = `5400.00` = `๕,๔๐๐`, `1.2 million` = `1,200,000`, `12 tonnes` = `12,000 kg`. Another unit or
   currency is not a match; `$` fits any dollar.
 - **Dates by day**: `7 Dec 2026`, `December 7th, 2026`, `2026-12-07`, `7 ธ.ค. 2569` (Buddhist year). A weekday next to a date
-  must be the right one. "7-9 December" is two dates. Two-digit years (`7/12/26`) need `today`.
+  must be the right one: `finding.clash` says so apart from the lookup. "7-9 December" is two dates. Two-digit years (`7/12/26`) need `today`.
 - **Times**: `10:30 PM` = `22:30`, `10.30 น.`
 - **Codes by their writing**: `INV-2026-001`; long numbers without their dashes, `123-4-56789-0` = `1234567890`.
+- **What people type**: `850/900 บาท`, `10x50 กก.`, `28 ธ.ค.69`, `1,000.- บาท`. For a chat as a source, `typed_forms(chat, today)` writes out
+  `29/09`, `8โมง` and `สองใบ`; add its text to the source.
 - Digits of any script, full-width digits, and digits with invisible characters between them are read as digits.
 
 A source is a string, a number, a `date`, `datetime` or `time`, a list or dict of these, or a function that returns one.
@@ -69,13 +77,11 @@ A source is a string, a number, a `date`, `datetime` or `time`, a list or dict o
 |---|---|---|
 | `date_order` | none | `"DMY"` or `"MDY"` for `07/12/2026` |
 | `today` | none | a date; gives a source date without a year the nearest one |
-| `decimal` | `"."` | or `","` |
-| `tolerance` | 0 | allowed relative difference of amounts, `0.01` = 1 % |
 | `patterns` | none | your own kinds: `{"part": r"P/\d+/\w+"}`, compared by their writing |
-| `ignore` | none | expressions never judged; `LIST_MARKERS` covers "1." and "2)" at the start of a line |
+| `ignore` | none | expressions never judged |
 | `locales` | `["en", "th"]` | built-in names, paths to JSON files or dicts, see `src/ownersnumbers/locales/en.json` |
 
-A slow expression of your own can block `check()`; the command line has a timeout for that.
+A slow expression of your own can block `check()`. Places of figures are places in `report.text`, the text as it was read.
 
 ## In an agent
 
@@ -90,22 +96,6 @@ def send_mail(body: str) -> str:
 ```
 
 Give it the data the agent was handed, not the agent's own earlier answers.
-
-## In your tests and on the command line
-
-```python
-from ownersnumbers.testing import assert_sourced
-
-def test_summary():
-    assert_sourced("5 boxes, due 7 December 2026", {"order": {"boxes": 5, "due": "2026-12-07"}})
-```
-
-```
-ownersnumbers draft.txt --source order.json --source thread.txt
-```
-
-Exit code 0: every figure has a source. 1: at least one has none. 2: not checked. `--json` prints every figure with its
-position and source; `ownersnumbers --help` lists the rest.
 
 ## How this differs
 

@@ -6,9 +6,11 @@ import json
 import os
 import re
 import unicodedata
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date
 from decimal import Decimal, InvalidOperation
+
+from .writings import readable, unit_of, weekday_before, without_weekdays
 
 HERE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "locales")
 _LIST_KEYS = ("months", "weekdays", "weekdays_short", "weekdays_before", "weekday_joiners", "month_joiners",
@@ -19,23 +21,30 @@ _A = "A-Za-zÀ-ɏ"
 _B = r"(?<![%s0-9])(?<![%s][-_])(?<![0-9][.,:/'])" % (_A, _A)
 # a sign that several currencies share
 SHARED_SIGNS = {"$": {"USD", "AUD", "CAD", "SGD", "HKD", "NZD"}, "¥": {"JPY", "CNY"}}
-LIST_MARKERS = r"(?m)^\s{0,8}\d{1,2}[.)](?=\s)"          # for ignore=[LIST_MARKERS]: "1. ", "2) " at the start of a line
 
 
 @dataclass(frozen=True)
 class Figure:
-    kind: str                      # date · weekday · time · amount · code · other · or the name of your own pattern
+    kind: str                      # date · time · amount · code · other · or the name of your own pattern
     raw: str                       # as written in the text
     start: int
     end: int
     norm: str = ""                 # the same with plain digits, single spaces and no invisible characters
     value: Decimal | None = None   # amount, in the base unit
     number: Decimal | None = None  # amount as written: 12 for "12 kg", whose value is 12000 g
-    unit: str = ""                 # amount: "%", "THB", "g" ... or "" when none was recognised
+    unit: str = ""                 # amount: "%", "THB", "g" ... or "" when none was recognised · code, other: the unit right after it
     dates: frozenset = frozenset() # date: every possible (year or None, month, day or None); more than one = ambiguous
-    weekday: int | None = None     # 0 = Monday
+    weekday: int | None = None     # 0 = Monday: a short one next to the date, "Mon 7 Dec"
+    said: int | None = None        # 0 = Monday: a full one named before the date, "Monday next week, 7 December"
     time: tuple = ()               # (hour, minute) or (hour, minute, second)
     digits: str = ""               # code made of digits: compared without its separators
+
+    def on(self, today: date) -> tuple | None:
+        """(year, month, day) of a date; without a year the nearest one to `today` · None = it names no day"""
+        y, m, d = min(self.dates, key=lambda x: (x[0] or 0, x[1], x[2] or 0), default=(None, 0, None))
+        if not d:
+            return None
+        return y or min((today.year + k for k in (-1, 0, 1)), key=lambda c: _days_off(c, m, d, today)), m, d
 
 
 def load_locale(name) -> dict:
@@ -93,15 +102,12 @@ def _word(alts: str) -> str:
 class Reader:
     """The settings of one check, compiled once."""
     locales: tuple = ("en", "th")
-    decimal: str = "."
     date_order: str | None = None
     today: date | None = None
     patterns: dict = field(default_factory=dict)
     ignore: tuple = ()
 
     def __post_init__(self):
-        if self.decimal not in (".", ","):
-            raise ValueError('decimal must be "." or ","')
         if self.date_order not in (None, "DMY", "MDY"):
             raise ValueError('date_order must be "DMY", "MDY" or None')
         if self.today is not None and not isinstance(self.today, date):
@@ -143,7 +149,6 @@ class Reader:
                                      % (_A, full, short, before, junk, _alt(words["weekday_joiners"])), re.I)
         self._wd_range = re.compile(r"(?<![%s])(?P<w>%s|%s|%s)\.?%s$" % (_A, full, short, before, rng), re.I)
         self._wd_after = re.compile(r"%s{0,12}(?P<w>%s|%s)" % (junk, full, short), re.I)
-        self._wd = re.compile(r"(?<![%s])(?:%s)" % (_A, full), re.I)
         h24 = _word(_alt(words["time_24h"]))
         self._time = re.compile(r"(?:%s|(?<=\dT))(?P<h>[01]?\d|2[0-3])(?:(?P<s>[:.])(?P<m>[0-5]\d)(?::(?P<sec>[0-5]\d)(?:\.\d+)?)?)?"
                                 r"(?:\s{0,3}(?:(?P<ap>[ap])\.?m\b\.?|(?P<h24>%s)|(?P<h24m>%s)|(?P<rng>(?=%s\d\d?\.\d\d\s?(?:%s)))))?(?![\d]|[.,:/]\d)"
@@ -153,16 +158,31 @@ class Reader:
         scale = _word(_alt([k for loc in locs for k in loc.get("scales", {})]))
         self._amount = re.compile(
             r"(?:(?<![%s0-9])(?:(?<![0-9)])(?P<s1>-))?(?P<cur>%s)\s?(?P<s2>-)?|%s(?:(?<![0-9)])(?P<s3>-)(?=[.,]?\d))?)"
-            r"(?P<n>(?:(?<![.,])%s)?\d+(?:[.,']\d+)*)(?![/:]\d)(?:(?:st|nd|rd|th)(?![%s]))?(?:\s?(?P<sc>%s(?:\s?%s){0,2}|(?(cur)m(?![%s])|(?!))))?"
+            r"(?P<n>(?:(?<![.,])\.)?\d+(?:[.,']\d+)*)(?![/:]\d)(?:(?:st|nd|rd|th)(?![%s]))?(?:\s?(?P<sc>%s(?:\s?%s){0,2}|(?(cur)m(?![%s])|(?!))))?"
             # "USD 500 US$ 600" and "500 $600": that second sign belongs to the next number
             r"(?:(?(cur)(?!\s?(?:%s)\s?-?\d)|(?!\s?(?:%s)-?\d))\s?(?P<u>%s))?(?![%s0-9])"
-            % (_A, cur, _B, re.escape(self.decimal), _A, scale, scale, _A, cur, cur, unit, _A), re.I)
+            % (_A, cur, _B, _A, scale, scale, _A, cur, cur, unit, _A), re.I)
         self._code = re.compile(r"(?<![%s0-9])(?:[%s]+[-_]?\d|\d+[%s])[%s0-9]*(?:[-_/.][%s0-9]+)*" % ((_A,) * 5))
         self._account = re.compile(_B + r"(?:\+?\d+(?:-\d+)+|[+0]\d*(?:[ -]\d+)+|\+\d+)(?![%s0-9]|[.,:/]\d)" % _A)
         self._spaced = re.compile(_B + r"\d{1,3}(?: \d{3})+(?![\d])(?:[.,]\d+)?")
         self._scale_words = re.compile("|".join("(?P<s%d>%s)" % (i, k.pattern) for i, (k, _) in enumerate(self._scales)) or r"(?!)", re.I)
         self._own = [(str(k), re.compile(p)) for k, p in dict(self.patterns).items()]
         self._ignored = [re.compile(p) for p in self.ignore]
+
+    def read(self, text: str) -> tuple:
+        """(text, figures): the text in a readable writing, and every figure with its place in that text. A date carries
+        the weekday named before it."""
+        if not isinstance(text, str):
+            raise TypeError("text must be a string, not %s" % type(text).__name__)
+        text, out, after = readable(text), [], 0
+        for f in self.figures(without_weekdays(text)):
+            if f.kind == "date" and all(d for _y, _m, d in f.dates):
+                said, after = weekday_before(text, f.start, after), f.end
+                f = replace(f, said=said)
+            elif f.kind in ("code", "other"):
+                f = replace(f, unit=unit_of(text, f.raw, f.end))
+            out.append(f)
+        return text, out
 
     # ---- reading ---------------------------------------------------------------------------------------------
     def figures(self, text: str) -> list:
@@ -199,7 +219,7 @@ class Reader:
                     b += 1
                 add("other", a, b)
         dated = self._dates(plain, add)
-        self._weekday_words(plain, taken, dated, out, add)
+        self._weekday_words(plain, taken, dated, add)
         for m in self._time.finditer(plain):
             if m["ap"] or m["h24"] or m["s"] == ":" or (m["s"] and (m["h24m"] or m["rng"] is not None)):
                 h = int(m["h"])
@@ -264,13 +284,12 @@ class Reader:
         return sorted(out, key=lambda f: f.start)
 
     def _number(self, raw: str) -> Decimal | None:
-        """None when it is not written the way the decimal setting says: 1.234,56 is not read as something else."""
+        """None when it is written another way: 1.234,56 is not read as something else."""
         raw = "0" + raw if raw[0] in ".," else raw
-        group = r"[,']" if self.decimal == "." else r"[.']"
-        if not re.fullmatch(r"(?:\d+|\d{1,3}(?:%s\d{3})+)(?:%s\d+)?" % (group, re.escape(self.decimal)), raw):
+        if not re.fullmatch(r"(?:\d+|\d{1,3}(?:[,']\d{3})+)(?:\.\d+)?", raw):
             return None
         try:
-            return Decimal(re.sub(group, "", raw).replace(",", "."))
+            return Decimal(re.sub("[,']", "", raw))
         except InvalidOperation:
             return None
 
@@ -325,8 +344,8 @@ class Reader:
         years = [2000 + yy] + ([2500 + yy - 543] if self._buddhist else [])
         return [min(years, key=lambda y: abs(y - self.today.year))] if self.today else years
 
-    def _weekday_words(self, plain, taken, dated, out, add) -> None:
-        """A weekday right before a date belongs to it, else right after it; any other stands alone."""
+    def _weekday_words(self, plain, taken, dated, add) -> None:
+        """A weekday right before a date belongs to it, else right after it; any other is not a figure."""
         used = []
         names = {}
         for i, (a, b, _d) in enumerate(dated):
@@ -348,8 +367,6 @@ class Reader:
             if add("date", a, b, dates=days, weekday=wd) and i in names:
                 x, y = names[i].span("w")
                 taken[x:y] = b"\1" * (y - x)
-        for m in self._wd.finditer(plain):
-            add("weekday", m.start(), m.end(), weekday=next(n for r, n in self._weekdays if r.fullmatch(m[0])))
 
 
 def _real(y, m, d) -> bool:
@@ -358,3 +375,10 @@ def _real(y, m, d) -> bool:
         return True
     except ValueError:
         return False
+
+
+def _days_off(y: int, m: int, d: int, today: date) -> int:
+    try:
+        return abs((date(y, m, d) - today).days)
+    except ValueError:                                        # 29 February
+        return 10 ** 6

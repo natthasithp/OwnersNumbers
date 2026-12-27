@@ -5,10 +5,14 @@ from decimal import Decimal
 
 import pytest
 
-from ownersnumbers import LIST_MARKERS, check
-from ownersnumbers.testing import assert_sourced
+from ownersnumbers import check, readable, typed_forms
 
 TODAY = dt.date(2026, 11, 22)
+
+
+def assert_sourced(text, sources, **kw):
+    report = check(text, sources, **kw)
+    assert report, str(report)
 
 
 def status(text, source, **kw):
@@ -28,7 +32,8 @@ PASSES = [
     ("version 1.2.3 and 7/12", "1.2.3, 7/12"),
     ("7-9 December", "7 December, 9 December"),
     ("December 2026", "7 December 2026"),
-    ("See you on Friday", "2026-12-11"),
+    ("See you on Friday", "2026-12-10"),                      # a weekday alone is not a figure
+    ("7 December 2026. Tuesday we call", "7 December 2026"),    # it opens the next sentence
     ("no figures at all", ""),
     ("ส่งวันจันทร์ที่ ๗ ธันวาคม ๒๕๖๙ เวลา 10.30 น.", "7 Dec 2026 10:30"),
     ("ยอด 57,450 บาท", "57450"),
@@ -42,9 +47,8 @@ FAILS = [
     ("7 December 2026", "8 December 2026"),
     ("7 December 2026", "7 December 2025"),
     ("Tuesday, 7 December 2026", "7 December 2026"),
-    ("7 December 2026 (Tuesday)", "7 December 2026"),
+    ("7 December 2026 (Tue)", "7 December 2026"),
     ("วันอังคารที่ 7 ธันวาคม 2569", "7 ธันวาคม 2569"),
-    ("See you on Friday", "2026-12-10"),
     ("31 February 2026", "31 February 2026"),
     ("10:30 PM", "10:30"),
     ("$1,234.50", "$1,234.60"),
@@ -101,10 +105,6 @@ def test_settings_settle_a_doubt():
     assert status("5 January 2026", "5 January", today=TODAY) == "unsourced"      # the nearest one is 2027
     assert status("7/12/26", "2026-12-07", date_order="DMY", today=TODAY) == "pass"
     assert status("7/12/69", "2026-12-07", date_order="DMY", today=TODAY) == "pass"
-    assert status("1.234,56", "1234,56", decimal=",") == "pass"
-    assert status("1,010", "1000", tolerance=0.01) == "pass"
-    assert status("1,011", "1000", tolerance=0.01) == "unsourced"
-    assert status("1. first\n2) second, 3 pieces", "3", ignore=[LIST_MARKERS]) == "pass"
     assert status("7 December 2569", "7 December 2026", locales=["en"]) == "unsourced"
 
 
@@ -132,10 +132,7 @@ def test_structured_sources():
 def test_position_and_source_name():
     text = "Pay ๑,๒๐๐ บาท by 10:00"
     r = check(text, {"mail": "1200", "chat": "10:00"})
-    assert [(text[f.figure.start:f.figure.end], f.source) for f in r.findings] == [("๑,๒๐๐ บาท", "mail"), ("10:00", "chat")]
-    d = check("5 and 6", {"a": "5"}).as_dict()
-    assert d["status"] == "unsourced" and d["figures"][1] == {
-        "kind": "amount", "text": "6", "start": 6, "end": 7, "status": "unsourced", "why": "no source has it", "source": ""}
+    assert [(r.text[f.figure.start:f.figure.end], f.source) for f in r.findings] == [("๑,๒๐๐ บาท", "mail"), ("10:00", "chat")]
 
 
 def test_weekday_belongs_to_its_own_date():
@@ -143,6 +140,38 @@ def test_weekday_belongs_to_its_own_date():
     assert r, str(r)
 
 
-def test_assert_sourced_names_the_figure():
-    with pytest.raises(AssertionError, match="6"):
-        assert_sourced("5 and 6", {"a": "5"})
+DMY = {"date_order": "DMY", "today": TODAY}
+HOW_PEOPLE_WRITE = [
+    ("ส่ง 14/12/69 และ 19/12/69", "ขอวันที่ 14-19/12/69", "pass"), ("ส่ง 15/12/69", "ขอวันที่ 14-19/12/69", "unsourced"),
+    ("14-19/12/69", "14-19/12/69", "pass"), ("14-20/12/69", "14-19/12/69", "unsourced"),
+    ("10x50 กก.", "50 กก. 10 ถุง", "pass"), ("10x55 กก.", "50 กก. 10 ถุง", "unsourced"),
+    ("850/900 บาท", "850 บาท 900 บาท", "pass"), ("850/950 บาท", "850 บาท 900 บาท", "unsourced"),
+    ("28 ธ.ค.69", "2026-12-28", "pass"), ("29 ธ.ค.69", "2026-12-28", "unsourced"),
+    ("2 ตัน6 ใบ", "2 ตัน, 6 ใบ", "pass"), ("2 ตัน7 ใบ", "2 ตัน, 6 ใบ", "unsourced"),
+    ("1,000.- บาท", "1000", "pass"), ("1,001.- บาท", "1000", "unsourced"),
+    ("วันจันทร์หน้า 7 ธ.ค.", "7 ธ.ค.", "pass"), ("วันอังคารหน้า 7 ธ.ค.", "7 ธ.ค.", "unsourced"),
+    ("Tuesday next week, 7 December", "7 December", "unsourced"), ("7 ธ.ค. ศุกร์นี้เก็บเงิน", "7 ธ.ค.", "pass"),
+]
+
+
+@pytest.mark.parametrize("text, source, want", HOW_PEOPLE_WRITE)
+def test_how_people_write(text, source, want):
+    assert status(text, source, **DMY) == want
+
+
+def test_a_wrong_weekday_is_said_apart_from_the_lookup():
+    (f,) = check("Tuesday 7 December 2026", {"s": "7 December 2026"}).findings
+    assert f.status == "sourced" and f.clash == "2026-12-07 is a Monday, not a Tuesday"
+    (f,) = check("Monday 7 December 2026", {"s": "7 December 2026"}).findings
+    assert f.status == "sourced" and not f.clash
+
+
+def test_a_number_that_cannot_be_read_keeps_its_unit():
+    r = check("45O00 บาท, A-7", {"s": "45000"})
+    assert [(f.figure.kind, f.figure.unit) for f in r.findings][-1] == ("code", "") and "บาท" in [f.figure.unit for f in r.findings]
+
+
+def test_typed_forms():
+    assert typed_forms("ส่ง 5/12 ตอน 8โมง สองใบ, 14 -18/9/69", TODAY).split("\n") == ["05/12/2026", "14/9/69", "18/9/69", "08:00 น.", "2 ใบ"]
+    assert typed_forms("31/2 and 8โมงเย็น", TODAY) == ""
+    assert readable("5 กก.") == "5 กก."

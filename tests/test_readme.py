@@ -7,14 +7,13 @@ README = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__fil
 
 
 def test_the_examples_run(capsys):
-    first, agent, tests = re.findall(r"```python\n(.*?)```", README, re.S)
+    first, agent = re.findall(r"```python\n(.*?)```", README, re.S)
     shown = re.search(r"```\n(unsourced: .*?)```", README, re.S)[1]
     names: dict = {"thread_text": lambda: "", "really_send": lambda body: "sent"}
     exec(first, names)
     assert capsys.readouterr().out == shown
-    exec(agent + tests, names)
+    exec(agent, names)
     assert names["send_mail"]("5,400").startswith("sent") and names["send_mail"]("5,401").startswith("NOT SENT")
-    names["test_summary"]()
 
 
 def test_the_values_it_calls_equal_are_equal():
